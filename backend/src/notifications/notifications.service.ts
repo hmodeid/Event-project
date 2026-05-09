@@ -1,7 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../common/prisma/prisma.service';
+import { Response } from 'express';
 import * as admin from 'firebase-admin';
 import { NotificationType } from '@prisma/client';
+
+const DEMO_MODE = process.env.DEMO_MODE === 'true' || process.env.NODE_ENV === 'development';
 
 let firebaseApp: admin.app.App | null = null;
 
@@ -34,6 +37,7 @@ export interface NotificationData {
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
+  private readonly sseClients = new Map<string, Response[]>();
 
   constructor(private prisma: PrismaService) {}
 
@@ -47,7 +51,7 @@ export class NotificationsService {
     const title = lang === 'ar' ? notification.titleAr : notification.titleEn;
     const body = lang === 'ar' ? notification.bodyAr : notification.bodyEn;
 
-    await this.prisma.notification.create({
+    const record = await this.prisma.notification.create({
       data: {
         userId,
         type: notification.type,
@@ -59,8 +63,33 @@ export class NotificationsService {
       },
     });
 
+    if (DEMO_MODE) {
+      this.logger.log(
+        `[DEMO NOTIFICATION] ${userId} — ${notification.type}: ${title} / ${body}`,
+      );
+      this.broadcastSse(userId, { ...record, title, body });
+    }
+
     if (user?.fcmToken) {
       await this.sendPush(user.fcmToken, title, body, notification.data ?? {});
+    }
+  }
+
+  registerSseClient(userId: string, res: Response): void {
+    if (!this.sseClients.has(userId)) this.sseClients.set(userId, []);
+    this.sseClients.get(userId)!.push(res);
+    res.on('close', () => {
+      const clients = this.sseClients.get(userId) ?? [];
+      const idx = clients.indexOf(res);
+      if (idx !== -1) clients.splice(idx, 1);
+    });
+  }
+
+  private broadcastSse(userId: string, payload: unknown): void {
+    const clients = this.sseClients.get(userId) ?? [];
+    const data = `data: ${JSON.stringify(payload)}\n\n`;
+    for (const client of clients) {
+      try { client.write(data); } catch { /* client disconnected */ }
     }
   }
 

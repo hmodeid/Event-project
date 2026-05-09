@@ -6,11 +6,12 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../common/prisma/prisma.service';
-import { OtpService } from './otp.service';
+import { OtpService, DEMO_OTP_CODE } from './otp.service';
 import { RequestOtpDto } from './dto/request-otp.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 
 const OTP_TTL_MS = (parseInt(process.env.OTP_TTL_SECONDS ?? '300')) * 1000;
+const DEMO_MODE = process.env.DEMO_MODE === 'true' || process.env.NODE_ENV === 'development';
 
 @Injectable()
 export class AuthService {
@@ -22,7 +23,7 @@ export class AuthService {
     private otpService: OtpService,
   ) {}
 
-  async requestOtp(dto: RequestOtpDto): Promise<{ message: string }> {
+  async requestOtp(dto: RequestOtpDto): Promise<{ message: string; demoCode?: string }> {
     const normalizedPhone = this.normalizePhone(dto.phone);
 
     let user = await this.prisma.user.findUnique({
@@ -48,7 +49,10 @@ export class AuthService {
 
     await this.otpService.sendOtp(normalizedPhone, code, user.language as any);
 
-    return { message: 'OTP sent successfully' };
+    return {
+      message: 'OTP sent successfully',
+      ...(DEMO_MODE && { demoCode: DEMO_OTP_CODE }),
+    };
   }
 
   async verifyOtp(dto: VerifyOtpDto): Promise<{ accessToken: string; user: any }> {

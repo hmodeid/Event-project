@@ -3,6 +3,8 @@ import axios from 'axios';
 import * as crypto from 'crypto';
 
 const MOYASAR_API = process.env.MOYASAR_API_URL ?? 'https://api.moyasar.com/v1';
+const DEMO_MODE = process.env.DEMO_MODE === 'true' || process.env.NODE_ENV === 'development';
+const BACKEND_URL = process.env.BACKEND_URL ?? 'http://localhost:3000';
 
 @Injectable()
 export class MoyasarService {
@@ -20,6 +22,20 @@ export class MoyasarService {
     callbackUrl: string;
     metadata?: Record<string, string>;
   }) {
+    if (DEMO_MODE) {
+      const mockId = `demo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      this.logger.log(`[DEMO] Mock Moyasar payment created: ${mockId} for SAR ${params.amount}`);
+      return {
+        id: mockId,
+        status: 'initiated',
+        amount: Math.round(params.amount * 100),
+        currency: params.currency,
+        description: params.description,
+        metadata: params.metadata,
+        invoice_url: `${BACKEND_URL}/payments/demo/pay/${mockId}`,
+      };
+    }
+
     try {
       const res = await axios.post(
         `${MOYASAR_API}/payments`,
@@ -41,6 +57,10 @@ export class MoyasarService {
   }
 
   async getPayment(moyasarId: string) {
+    if (DEMO_MODE) {
+      this.logger.log(`[DEMO] Mock getPayment: ${moyasarId}`);
+      return { id: moyasarId, status: 'paid' };
+    }
     const res = await axios.get(`${MOYASAR_API}/payments/${moyasarId}`, {
       headers: { Authorization: this.authHeader },
     });
@@ -48,6 +68,7 @@ export class MoyasarService {
   }
 
   verifyWebhookSignature(payload: string, signature: string): boolean {
+    if (DEMO_MODE) return true;
     const secret = process.env.MOYASAR_WEBHOOK_SECRET ?? '';
     const expected = crypto
       .createHmac('sha256', secret)

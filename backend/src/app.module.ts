@@ -11,6 +11,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { AdminModule } from './admin/admin.module';
 import { AiModule } from './ai/ai.module';
+import { DemoModule } from './demo/demo.module';
 import { PrismaModule } from './common/prisma/prisma.module';
 
 @Module({
@@ -36,6 +37,7 @@ import { PrismaModule } from './common/prisma/prisma.module';
     NotificationsModule,
     AdminModule,
     AiModule,
+    DemoModule,
   ],
 })
 export class AppModule {}

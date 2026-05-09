@@ -1,0 +1,45 @@
+{
+  "expo": {
+    "name": "Eventful",
+    "slug": "eventful-sa",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#1A1F36"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "sa.eventful.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Upload event photos",
+        "NSPhotoLibraryUsageDescription": "Upload event photos"
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1A1F36"
+      },
+      "package": "sa.eventful.app",
+      "permissions": ["CAMERA", "READ_EXTERNAL_STORAGE"]
+    },
+    "plugins": [
+      "expo-font",
+      "expo-localization",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#C9A84C"
+        }
+      ]
+    ],
+    "extra": {
+      "apiUrl": "http://localhost:3000"
+    }
+  }
+}

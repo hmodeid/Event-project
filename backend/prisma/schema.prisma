@@ -1,0 +1,401 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  CUSTOMER
+  VENDOR
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+  BANNED
+}
+
+enum Language {
+  ar
+  en
+}
+
+enum VendorStatus {
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum ServiceCategory {
+  DECORATION
+  CATERING
+  CAKE
+  DJ_ENTERTAINMENT
+  VENUE
+  PHOTOGRAPHY
+  VIDEOGRAPHY
+  FLOWERS
+  INVITATIONS
+  KIDS_ENTERTAINMENT
+}
+
+enum BookingStatus {
+  DRAFT
+  PENDING_CONFIRMATION
+  PARTIALLY_CONFIRMED
+  FULLY_CONFIRMED
+  PAYMENT_PENDING
+  PAID
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum ConfirmationStatus {
+  PENDING
+  CONFIRMED
+  DECLINED
+  TIMEOUT
+  REPLACED
+}
+
+enum EventType {
+  GENDER_REVEAL
+  WEDDING
+  BIRTHDAY
+  CORPORATE
+  GRADUATION
+  ENGAGEMENT
+  BABY_SHOWER
+  OTHER
+}
+
+enum PaymentStatus {
+  INITIATED
+  PENDING
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum NotificationType {
+  VENDOR_CONFIRMED
+  VENDOR_DECLINED
+  REPLACEMENT_SUGGESTION
+  ALL_VENDORS_CONFIRMED
+  PAYMENT_CONFIRMED
+  EVENT_REMINDER
+  REVIEW_PROMPT
+  BOOKING_CANCELLED
+  PARTIAL_CONFIRMATION
+  NEW_REQUEST
+  REQUEST_WARNING_30MIN
+  REQUEST_EXPIRED
+  BOOKING_CONFIRMED_VENDOR
+  BOOKING_CANCELLED_VENDOR
+  PAYOUT_PROCESSED
+  STRIKE_ISSUED
+  ACCOUNT_SUSPENDED
+  NEW_VENDOR_REGISTRATION
+  DISPUTE_FILED
+  PLATFORM_ANNOUNCEMENT
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────────
+
+model User {
+  id        String     @id @default(uuid())
+  phone     String     @unique
+  role      UserRole
+  status    UserStatus @default(ACTIVE)
+  language  Language   @default(ar)
+  fcmToken  String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+
+  otpCodes        OtpCode[]
+  customerProfile CustomerProfile?
+  vendorProfile   VendorProfile?
+  bookings        Booking[]
+  reviews         Review[]
+  notifications   Notification[]
+  adminActions    AdminAction[]
+
+  @@index([phone])
+  @@index([role])
+}
+
+model OtpCode {
+  id        String    @id @default(uuid())
+  userId    String
+  code      String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model CustomerProfile {
+  id        String  @id @default(uuid())
+  userId    String  @unique
+  fullName  String
+  email     String?
+  avatarUrl String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VendorProfile {
+  id                     String          @id @default(uuid())
+  userId                 String          @unique
+  businessName           String
+  businessNameAr         String
+  category               ServiceCategory
+  description            String          @db.Text
+  descriptionAr          String          @db.Text
+  commercialRegistration String          @unique
+  basePrice              Decimal         @db.Decimal(10, 2)
+  currency               String          @default("SAR")
+  serviceArea            String
+  status                 VendorStatus    @default(PENDING_APPROVAL)
+  overallRating          Decimal         @default(0) @db.Decimal(3, 2)
+  totalReviews           Int             @default(0)
+  strikeCount            Int             @default(0)
+  isSuspended            Boolean         @default(false)
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  photos             VendorPhoto[]
+  availabilityBlocks AvailabilityBlock[]
+  bookingItems       BookingItem[]
+  reviews            Review[]
+  strikes            Strike[]
+  paymentSplits      PaymentSplit[]
+
+  @@index([category])
+  @@index([status])
+  @@index([overallRating])
+}
+
+model VendorPhoto {
+  id        String  @id @default(uuid())
+  vendorId  String
+  url       String
+  isPrimary Boolean @default(false)
+  order     Int     @default(0)
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId])
+}
+
+model AvailabilityBlock {
+  id        String   @id @default(uuid())
+  vendorId  String
+  date      String
+  reason    String?
+  createdAt DateTime @default(now())
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@unique([vendorId, date])
+  @@index([vendorId])
+  @@index([date])
+}
+
+model Booking {
+  id          String        @id @default(uuid())
+  customerId  String
+  eventDate   String
+  eventType   EventType
+  guestCount  Int?
+  notes       String?       @db.Text
+  notesAr     String?       @db.Text
+  status      BookingStatus @default(DRAFT)
+  totalAmount Decimal       @default(0) @db.Decimal(10, 2)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  customer User          @relation(fields: [customerId], references: [id])
+  items    BookingItem[]
+  payment  Payment?
+  dispute  Dispute?
+
+  @@index([customerId])
+  @@index([eventDate])
+  @@index([status])
+}
+
+model BookingItem {
+  id                   String             @id @default(uuid())
+  bookingId            String
+  vendorId             String
+  category             ServiceCategory
+  agreedPrice          Decimal            @db.Decimal(10, 2)
+  confirmationStatus   ConfirmationStatus @default(PENDING)
+  confirmationDeadline DateTime?
+  respondedAt          DateTime?
+  declineReason        String?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  booking Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  vendor  VendorProfile @relation(fields: [vendorId], references: [id])
+  review  Review?
+
+  @@index([bookingId])
+  @@index([vendorId])
+  @@index([confirmationStatus])
+}
+
+model Payment {
+  id        String        @id @default(uuid())
+  bookingId String        @unique
+  moyasarId String?       @unique
+  amount    Decimal       @db.Decimal(10, 2)
+  currency  String        @default("SAR")
+  status    PaymentStatus @default(INITIATED)
+  method    String?
+  metadata  Json?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  booking Booking        @relation(fields: [bookingId], references: [id])
+  splits  PaymentSplit[]
+
+  @@index([status])
+  @@index([moyasarId])
+}
+
+model PaymentSplit {
+  id               String    @id @default(uuid())
+  paymentId        String
+  vendorId         String
+  grossAmount      Decimal   @db.Decimal(10, 2)
+  commissionRate   Decimal   @db.Decimal(5, 2)
+  commissionAmount Decimal   @db.Decimal(10, 2)
+  netAmount        Decimal   @db.Decimal(10, 2)
+  isPaidOut        Boolean   @default(false)
+  paidOutAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  payment Payment       @relation(fields: [paymentId], references: [id])
+  vendor  VendorProfile @relation(fields: [vendorId], references: [id])
+
+  @@index([paymentId])
+  @@index([vendorId])
+  @@index([isPaidOut])
+}
+
+model Review {
+  id                 String    @id @default(uuid())
+  bookingItemId      String    @unique
+  customerId         String
+  vendorId           String
+  ratingOverall      Int
+  ratingPunctuality  Int
+  ratingQuality      Int
+  ratingValue        Int
+  comment            String?   @db.Text
+  commentAr          String?   @db.Text
+  isVerified         Boolean   @default(true)
+  isFlagged          Boolean   @default(false)
+  vendorResponse     String?   @db.Text
+  vendorResponseAr   String?   @db.Text
+  vendorRespondedAt  DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  bookingItem BookingItem   @relation(fields: [bookingItemId], references: [id])
+  customer    User          @relation(fields: [customerId], references: [id])
+  vendor      VendorProfile @relation(fields: [vendorId], references: [id])
+
+  @@index([vendorId])
+  @@index([customerId])
+  @@index([isFlagged])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  titleAr   String
+  titleEn   String
+  bodyAr    String           @db.Text
+  bodyEn    String           @db.Text
+  data      Json?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+}
+
+model Strike {
+  id        String   @id @default(uuid())
+  vendorId  String
+  reason    String
+  bookingId String?
+  createdAt DateTime @default(now())
+
+  vendor VendorProfile @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+
+  @@index([vendorId])
+}
+
+model Dispute {
+  id         String    @id @default(uuid())
+  bookingId  String    @unique
+  reason     String    @db.Text
+  status     String    @default("OPEN")
+  resolution String?   @db.Text
+  resolvedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  booking Booking @relation(fields: [bookingId], references: [id])
+
+  @@index([status])
+}
+
+model PlatformConfig {
+  id          String   @id @default(uuid())
+  key         String   @unique
+  value       String
+  description String?
+  updatedAt   DateTime @updatedAt
+
+  @@index([key])
+}
+
+model AdminAction {
+  id          String   @id @default(uuid())
+  adminId     String
+  action      String
+  targetType  String
+  targetId    String
+  description String?
+  createdAt   DateTime @default(now())
+
+  admin User @relation(fields: [adminId], references: [id])
+
+  @@index([adminId])
+  @@index([targetType, targetId])
+}
